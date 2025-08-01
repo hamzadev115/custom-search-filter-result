@@ -1,0 +1,1221 @@
+<?php
+/**
+ * Theme functions and definitions.
+ *
+ * For additional information on potential customization options,
+ * read the developers' documentation:
+ *
+ * https://developers.elementor.com/docs/hello-elementor-theme/
+ *
+ * @package HelloElementorChild
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
+define( 'HELLO_ELEMENTOR_CHILD_VERSION', '2.0.0' );
+
+/**
+ * Load child theme scripts & styles.
+ *
+ * @return void
+ */
+function hello_elementor_child_scripts_styles() {
+
+	wp_enqueue_style(
+		'hello-elementor-child-style',
+		get_stylesheet_directory_uri() . '/style.css',
+		[
+			'hello-elementor-theme-style',
+		],
+        filemtime(get_stylesheet_directory() . '/style.css')
+		);
+
+}
+add_action( 'wp_enqueue_scripts', 'hello_elementor_child_scripts_styles', 20 );
+
+//Add Custom Menu Description to Menu
+
+function menu_item_desc( $item_id, $item ) {
+	$menu_item_desc = get_post_meta( $item_id, '_menu_item_desc', true );
+	?>
+	<div style="clear: both;">
+	    <span class="description"><?php _e( "Item Description (optional)", 'menu-item-desc' ); ?></span><br />
+	    <input type="hidden" class="nav-menu-id" value="<?php echo $item_id ;?>" />
+	    <div class="logged-input-holder">
+	        <input type="text" name="menu_item_desc[<?php echo $item_id ;?>]" id="menu-item-desc-<?php echo $item_id ;?>" value="<?php echo esc_attr( $menu_item_desc ); ?>" />
+	    </div>
+	</div>
+	<?php
+}
+add_action( 'wp_nav_menu_item_custom_fields', 'menu_item_desc', 10, 2 );
+
+function save_menu_item_desc( $menu_id, $menu_item_db_id ) {
+	if ( isset( $_POST['menu_item_desc'][$menu_item_db_id]  ) ) {
+		$sanitized_data = sanitize_text_field( $_POST['menu_item_desc'][$menu_item_db_id] );
+		update_post_meta( $menu_item_db_id, '_menu_item_desc', $sanitized_data );
+	} else {
+		delete_post_meta( $menu_item_db_id, '_menu_item_desc' );
+	}
+}
+add_action( 'wp_update_nav_menu_item', 'save_menu_item_desc', 10, 2 );
+
+function show_menu_item_desc( $title, $item ) {
+	if( is_object( $item ) && isset( $item->ID ) ) {
+		$menu_item_desc = get_post_meta( $item->ID, '_menu_item_desc', true );
+		if ( ! empty( $menu_item_desc ) ) {
+			$title .= '<p class="menu-item-desc">' . $menu_item_desc . '</p>';
+		}
+	}
+	return $title;
+}
+add_filter( 'nav_menu_item_title', 'show_menu_item_desc', 10, 2 );
+
+
+//Globally remove entry title from pages
+function ele_disable_page_title( $return ) {
+	return false;
+ }
+ add_filter( 'hello_elementor_page_title', 'ele_disable_page_title' );
+
+// Custom Javascript File
+wp_enqueue_script( 'jquery' ); //This is required to run jquery in elementor
+
+function enqueue_my_custom_scripts() {
+    wp_enqueue_script( 'cw-headerjs', get_stylesheet_directory_uri() . '/assets/js/cw-header.js', 'jQuery', filemtime(get_stylesheet_directory() . '/assets/js/cw-header.js') );
+    wp_enqueue_script( 'cw-customjs', get_stylesheet_directory_uri() . '/assets/js/cw-customjs.js', 'jQuery', filemtime(get_stylesheet_directory() . '/assets/js/cw-customjs.js') );
+    wp_enqueue_script( 'cw-carouseljs', get_stylesheet_directory_uri() . '/assets/js/cw-carousel.js', 'jQuery', filemtime(get_stylesheet_directory() . '/assets/js/cw-customjs.js') );
+//    wp_enqueue_script( 'cw-pagetransitionsjs', get_stylesheet_directory_uri() . '/assets/js/page-transitions.min.js', 'jQuery', filemtime(get_stylesheet_directory() . '/assets/js/page-transitions.min.js') );
+
+}
+
+add_action( 'wp_enqueue_scripts', 'enqueue_my_custom_scripts' );
+
+function hide_feedback_section(){
+    $post_id = get_the_ID();
+
+    // Get all ACF field values for the current post
+    $acf_fields = get_fields($post_id);
+    ///echo "shortcode";
+     if($acf_fields){
+       if(empty($acf_fields['customer_feedback_heading'])){
+           echo '<style>#case-study-feedback { display: none !important; } .page-end-cta > .e-con-inner { padding-top: 0 !important }</style>';
+        }
+     }
+}    
+add_shortcode('hide_feedback_section','hide_feedback_section' );
+
+
+function enqueue_admin_custom_script(){
+    wp_enqueue_script( 'admin-customjs', get_stylesheet_directory_uri() . '/assets/js/admin-customjs.js', 'jQuery', filemtime(get_stylesheet_directory() . '/assets/js/admin-customjs.js') );
+}
+
+add_action( 'admin_enqueue_scripts', 'enqueue_admin_custom_script' );
+
+function limit_post_title_length($data, $postarr) {
+    // Define the maximum title length you want to allow
+    $max_length = 100; // Change this to your desired character limit
+
+    // Trim the title to the maximum length
+    $data['post_title'] = substr($data['post_title'], 0, $max_length);
+
+    return $data;
+}
+
+add_filter('wp_insert_post_data', 'limit_post_title_length', 10, 2);
+
+
+function custom_invalid_title_redirect( $location ) {
+    remove_filter( 'redirect_post_location', 'custom_invalid_title_redirect' );
+    return add_query_arg( 'title_error', 'invalid', $location );
+}
+
+function pa_search_results_count_shortcode($atts, $content=null){
+    extract( $atts = shortcode_atts(
+        array(
+            '' => '',
+        ), $atts, 'pa_search_results_count' ) );
+    ob_start();
+    ?>
+
+    <?php
+    global $wp_query;
+    $items_total = $wp_query->found_posts;
+    if(get_search_query() !== "")
+        echo "<span class='total-search-count'>".$items_total." results for '".get_search_query()."'</span>";
+    else
+        echo "<span class='d-none'></span>"
+    
+    ?>
+    <?php
+    return ob_get_clean();
+}
+
+add_shortcode('pa_search_results_count','pa_search_results_count_shortcode' );
+if (!is_admin()) {
+    function wpb_search_filter($query) {
+        if ($query->is_search) {
+            $query->set('post_type', 'post');
+        }
+        return $query;
+    }
+    add_filter('pre_get_posts','wpb_search_filter');
+}
+
+function custom_taxonomies_shortcode($atts) {
+
+ 
+    $atts = shortcode_atts(array(
+        'post_id' => get_the_ID(), // Default to current post
+        'field_group' => 'The Solution', // Replace with your field group name
+    ), $atts);
+
+    // Get all fields from the specified field group for the given post ID
+    $field_group_values = get_fields($atts['post_id']);
+    if ($field_group_values) {
+        //  echo var_dump($field_group_values['industry_focus']);
+           $taxonomies = $field_group_values['what_we_did'];
+  
+          $output='';
+           foreach ($taxonomies as $tag) {
+              $output.="<span>".esc_html($tag->name)."</span>";
+           }
+  
+       return $output;
+      }
+}
+
+add_shortcode('custom_taxonomies', 'custom_taxonomies_shortcode');
+
+function display_taxonomy_values_shortcode($atts) {
+    $atts = shortcode_atts(array(
+        'taxonomy' => 'conference-market',  // Replace with your custom taxonomy name
+        'field' => 'box_1_tags',     // Replace with your custom field name
+    ), $atts);
+
+    if (empty($atts['taxonomy']) || empty($atts['field'])) {
+        return 'Missing attributes'; // Return a message if required attributes are missing
+    }
+
+    // Get all terms in the specified taxonomy
+    $terms = get_terms(array(
+        'taxonomy' => $atts['taxonomy'],
+        'hide_empty' => false,
+    ));
+    //return var_dump($terms);
+    if (is_wp_error($terms)) {
+        return 'Error retrieving terms'; // Return an error message if there's an issue
+    }
+    $output = '';
+
+// Iterate through the array and extract the "name" property
+    foreach ($terms as $term) {
+        if (isset($term->name)) {
+            $output = $output.''.$term->name; 
+        }
+    }
+
+    return $output;
+}
+
+add_shortcode('display_taxonomy_values', 'display_taxonomy_values_shortcode');
+
+
+function custom_speakers($atts) {
+    ob_start(); // Start output buffering
+
+    $post_id = get_the_ID();
+
+    if( have_rows('conference_speaker_details', $post_id) ) {
+        echo '<div class="speakers-info-container">';
+        
+        while( have_rows('conference_speaker_details', $post_id) ) : the_row();
+            $avatar      = get_sub_field('conference_speaker_avatar');
+            $name        = get_sub_field('conference_speaker_name');
+            $designation = get_sub_field('conference_speaker_designation');
+            $company     = get_sub_field('conference_speaker_company');
+
+            if ( $name ) {
+                echo "<div class='media-object'>";
+
+                    echo "<div class='avatar'>";
+                        if ( $avatar ) {
+                            echo "<img src='" . esc_url($avatar['url']) . "' alt='" . esc_attr($avatar['alt']) . "' />";
+                        }
+                    echo "</div>";
+
+                    echo "<div class='speaker-bio-details'>";
+                        echo "<h4>" . esc_html($name) . "</h4>";
+                        if ( $designation ) {
+                            echo "<p class='designation'>" . esc_html($designation) . "</p>";
+                        }
+                        if ( $company ) {
+                            echo "<p class='company'>" . esc_html($company) . "</p>";
+                        }
+                    echo "</div>";
+
+                echo "</div>";
+            }
+        endwhile;
+
+        echo '</div>';
+    }
+
+    return ob_get_clean(); // Return output buffer contents
+}
+add_shortcode('custom_speakers', 'custom_speakers');
+
+
+function custom_speakers_veritical($atts) {
+    ob_start(); // Start output buffering
+    
+    $post_id = get_the_ID();
+
+    // Get all ACF field values for the current post
+    $acf_fields = get_fields($post_id);
+    if($acf_fields){
+        echo '<div class="speakers-info-container-vertical">';
+        $count=1;
+        for($i=1;$i<=10;$i++){
+            if(isset($acf_fields['speaker'.$count.'_name']) && $acf_fields['speaker'.$count.'_name']!="") {
+                echo "<div class='media-object-row'>"; // main div
+                    echo "<div class='avatar'>"; // avatar div
+                        echo "<img src='".$acf_fields['speaker'.$count.'_avatar']['url']."'/>";
+                    echo "</div>";
+                    echo "<div class='speaker-details'>";
+                        echo "<h4>".$acf_fields['speaker'.$count.'_name']."</h4>";
+                        echo $acf_fields['speaker'.$count.'_bio'];
+                    echo "</div>";
+                echo "</div>"; // main div    
+                   
+            }
+            $count++;
+        }
+        echo '</div>';
+    }
+
+    return ob_get_clean(); // End output buffering and return the content
+}
+add_shortcode('custom_speakers_vt', 'custom_speakers_veritical');
+
+
+function custom_cards_shortcode($atts) {
+    ob_start(); // Start output buffering
+    
+    // Parse shortcode attributes
+    $atts = shortcode_atts(array(
+        'post_id' => get_the_ID(), // Default to current post
+        'field_group' => 'conference audience', // Replace with your field group name
+    ), $atts);
+
+    // Get all fields from the specified field group for the given post ID
+    $field_group_values = get_fields($atts['post_id']);
+    // Check if the field group values are not empty
+    if ($field_group_values) {
+        echo '<div class="shadow-cards-container">';
+        
+        // Loop through the field group values and display them as cards
+        $count=1;
+      //  echo var_dump($field_group_values);
+        foreach ($field_group_values as $field_name => $field_value) {
+    
+            if(isset($field_group_values["box_".$count."_heading"])){
+                if($field_group_values["box_".$count."_heading"]!=""){
+                
+                echo '<div class="card">';
+                echo '<h4>' . esc_html($field_group_values["box_".$count."_heading"]) . '</h4>';
+                $tagsStr='';
+                foreach ($field_group_values["box_".$count."_tags"] as $tags) {
+                   // $tagsStr .='' .  esc_html($tags->name) . '';
+                    $tagsStr = $tagsStr.'<span class="tag">'. esc_html($tags->name) .'</span>';
+                }
+                 echo '<div class="tags-wrapper">'. $tagsStr .'</div>';
+                 echo '</div>';
+            }
+            }
+            $count++;
+        }
+
+        echo '</div>';
+    }
+
+    return ob_get_clean(); // End output buffering and return the content
+}
+add_shortcode('custom_cards', 'custom_cards_shortcode');
+
+function industry_focus_tags_shortcode($atts) {
+    
+    // Parse shortcode attributes
+    $atts = shortcode_atts(array(
+        'post_id' => get_the_ID(), // Default to current post
+        'field_group' => 'conference audience', // Replace with your field group name
+    ), $atts);
+
+    // Get all fields from the specified field group for the given post ID
+    $field_group_values = get_fields($atts['post_id']);
+    // Check if the field group values are not empty
+    if ($field_group_values) {
+      //  echo var_dump($field_group_values['industry_focus']);
+         $taxonomies = $field_group_values['industry_focus'];
+
+        $output='';
+
+         foreach ($taxonomies as $tag) {
+            $output.="<span>".esc_html($tag->name)."</span>";
+         }
+
+     return $output;
+    }
+
+}
+add_shortcode('industry_focus_tags', 'industry_focus_tags_shortcode');
+
+function case_studies_outcome_shortcode($atts) {
+    ob_start(); // Start output buffering
+    // Parse shortcode attributes
+    $atts = shortcode_atts(array(
+        'post_id' => get_the_ID(), // Default to current post
+        'field_group' => 'The Outcome', // Replace with your field group name
+    ), $atts);
+
+    // Get all fields from the specified field group for the given post ID
+    $field_group_values = get_fields($atts['post_id']);
+    $count=1;
+    // Check if the field group values are not empty
+    if ($field_group_values) {
+        echo '<div class="counter-points">';
+        foreach ($field_group_values as $field_name => $field_value) {
+            if(isset($field_group_values["the_outcome_field_".$count]) && $field_group_values["the_outcome_field_".$count]!=""){
+                echo '<div class="outcome-detail">'.$field_group_values["the_outcome_field_".$count].'</div>';
+            }
+        $count++;
+        }
+        echo '</div>';
+      
+    }
+    return ob_get_clean();
+}
+add_shortcode('case_studies_outcome', 'case_studies_outcome_shortcode');
+
+
+
+//Add Indexing Metadata
+
+function custom_early_head_hook() {
+    do_action( 'custom_early_head_metadata' );
+}
+add_action( 'wp_head', 'custom_early_head_hook', 1 );
+
+function add_indexing_metadata() {
+    
+    // Body code snippet
+    $bing_webmaster = '<meta name="msvalidate.01" content="5B14F051646D1E008247BFA7F34A664D" />';
+    $add_google_bot = '<meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">';
+    $add_google_search_console = '<meta name="google-site-verification" content="uBF7Uob0xOpjt10fBjW75c2H5w5nBm2ORwTHcrzAll8" />';
+
+    
+
+        echo $bing_webmaster;
+        echo "\n";
+        echo $add_google_bot;
+}
+
+add_action('custom_early_head_metadata', 'add_indexing_metadata');
+
+
+// Add HubSpot Embed Code
+function add_hubspot_embed_code() {
+    ?>
+    <!-- <script type="text/javascript" id="hs-script-loader" async defer src="//js-na1.hs-scripts.com/43791993.js"></script> -->
+    <script type="text/javascript" id="hs-script-loader" async defer src="//js.hs-scripts.com/43791993.js"></script>
+    <?php
+}
+add_action('wp_footer', 'add_hubspot_embed_code');
+
+
+//Footer form email should be received based on the website URL
+
+add_filter( 'acf/load_value/name=email_from_value', 'set_email_from_value', 10, 3 );
+
+function set_email_from_value( $value, $post_id, $field ) {
+  $base_url = home_url();
+
+  if ( strpos( $base_url, 'confizwebdev.wpengine.com' ) !== false ) {
+    $value = 'email@confizwebdev.wpengine.com';
+  } elseif ( strpos( $base_url, 'confiz.com' ) !== false ) {
+    $value = 'email@confizwebsite.wpengine.com';
+  }
+
+  return $value;
+}
+
+//Overriding elementor excerpt as meta description
+
+function remove_hello_elementor_description_meta_tag() {
+    remove_action( 'wp_head', 'hello_elementor_add_description_meta_tag' );
+  }
+  add_action( 'after_setup_theme', 'remove_hello_elementor_description_meta_tag' );
+
+//Overriding elementor excerpt as meta description end
+
+
+//Adding Dummy Users
+
+/* $users = array(
+  
+    array(
+      'username' => 'Muhammad Arsalan',
+      'email' => 'm.arsalan@coded.com',
+      'password' => '!Dummy123!',
+    ),
+  );
+  
+  foreach ($users as $user_data) {
+    $username = $user_data['username'];
+    $email = $user_data['email'];
+    $password = $user_data['password'];
+  
+    $user_id = wp_create_user( $username, $password, $email );
+   
+  } */
+ 
+// Adding Dummy Users End
+
+
+function get_post_author_acf_fields_func( $atts ) {
+    // Hardcoded field names
+    $user_image_field = 'user_display_image';
+    $username_text_field = 'user_display_name';
+    $designation_text_field = 'user_designation';
+
+    $post = get_post();
+    $author_ids = get_field('post_authors_field', $post->ID); // Get selected authors from ACF field
+    
+    if (empty($author_ids) || !is_array($author_ids)) {
+        // Get user information for user ID 9
+        $user_id = 9;
+        $user_info = get_userdata($user_id);
+    
+        // Extract user data
+        $user_image_url = get_field('user_display_image', 'user_' . $user_id);
+        $username_text_value = get_field('user_display_name', 'user_' . $user_id);
+        $designation_text_value = get_field('user_designation', 'user_' . $user_id);
+    
+        // Create the HTML output
+        $output .= '<div class="acf-custom-user-info">';
+        if ($user_image_url) {
+            $output .= '<div class="user-image">';
+            $output .= '<img src="' . esc_url($user_image_url) . '" alt="' . esc_attr($username_text_value) . '">';
+            $output .= '</div>';
+        }
+    
+        $output .= '<div class="user-text-info">';
+        if ($username_text_value) {
+            $author_url = get_author_posts_url($user_id); // Get author URL
+            $output .= '<p class="username"><a href="' . esc_url($author_url) . '">' . esc_html($username_text_value) . '</a></p>';
+        }
+        if ($designation_text_value) {
+            $output .= '<p class="designation">' . esc_html($designation_text_value) . '</p>';
+        }
+        $output .= '</div>';
+    
+        $output .= '</div>';
+    } else {
+        // Handle non-empty $author_ids array (your existing code here)
+        // ... rest of your code
+    }
+
+    // Loop through each author ID in the array
+    foreach ($author_ids as $author_id) {
+
+        // Assuming $author_id is an object or array, retrieve the actual user ID
+        // You may need to adjust this based on the structure (e.g., $author_id->ID or $author_id['ID'])
+        $actual_author_id = is_array($author_id) ? $author_id['ID'] : $author_id;
+
+        // Ensure the user ID is correctly referenced for ACF
+        $user_reference = 'user_' . $actual_author_id;
+
+        $user_image_url = get_field($user_image_field, $user_reference);
+        $username_text_value = get_field($username_text_field, $user_reference);
+        $designation_text_value = get_field($designation_text_field, $user_reference);
+
+        if ($user_image_url || $username_text_value) {  // Check for both image and text
+            $output .= '<div class="acf-custom-user-info">';
+            if ($user_image_url) {
+                $output .= '<div class="user-image">';
+                $output .= '<img src="' . esc_url($user_image_url) . '" alt="' . esc_attr($username_text_value) . '">';
+                $output .= '</div>';
+            }
+
+            $output .= '<div class="user-text-info">';
+            if ($username_text_value) {
+                $author_url = get_author_posts_url($actual_author_id);  // Get author URL
+                $output .= '<p class="username"><a href="' . esc_url($author_url) . '">' . esc_html($username_text_value) . '</a></p>';
+            }
+            if ($designation_text_value) {
+                $output .= '<p class="designation">' . esc_html($designation_text_value) . '</p>';
+            }
+            $output .= '</div>';
+
+            $output .= '</div>';
+        }
+    }
+
+    return $output;
+}
+
+add_shortcode('get_post_author_acf_fields', 'get_post_author_acf_fields_func');
+
+
+  //Shortcode to show the custom-sitemap-page.php content on wordpress sitemap page 
+
+  
+function my_custom_sitemap_shortcode() {
+    ob_start();
+    include 'custom-sitemap-page.php';
+    $content = ob_get_clean();
+    return $content;
+}
+add_shortcode('custom_sitemap', 'my_custom_sitemap_shortcode');
+
+//Shortcode to show the custom-sitemap-page.php content on wordpress sitemap page end
+
+
+//Add custom url structure using rewrite rules.
+
+/* function custom_region_rewrite_rule() {
+    add_rewrite_rule(
+        '^en-us/microsoft-dynamics-365-customer-engagement/?$',
+        'index.php?page_id=7382',
+        'top'
+    );
+}
+add_action('init', 'custom_region_rewrite_rule'); */
+?>
+<?php
+/**
+ * Simple WordPress Reading Time Calculator
+ * Add this code to your theme's functions.php file
+ */
+
+// Function to calculate reading time
+function get_reading_time($post_id = null) {
+    if (!$post_id) {
+        global $post;
+        $post_id = $post->ID;
+    }
+    
+    $content = get_post_field('post_content', $post_id);
+    $word_count = str_word_count(strip_tags($content));
+    $reading_time = ceil($word_count / 150); // 150 words per minute
+    
+    return $reading_time == 1 ? '1 min read' : $reading_time . ' min read';
+}
+
+// Shortcode for Elementor
+function reading_time_shortcode($atts) {
+    $atts = shortcode_atts(array(
+        'post_id' => null
+    ), $atts);
+    
+    return '<span class="reading-time">' . get_reading_time($atts['post_id']) . '</span>';
+}
+
+add_shortcode('reading_time', 'reading_time_shortcode');
+
+/*
+USAGE:
+[reading_time] - Shows reading time for current post
+[reading_time post_id="123"] - Shows reading time for specific post
+
+Style with CSS class: .reading-time
+*/
+add_action('template_redirect', function() {
+    $requested_uri = untrailingslashit($_SERVER['REQUEST_URI']);
+    if ($requested_uri === '/privacy-policy' || $requested_uri === '/privacy' || $requested_uri === '/privacy-policy-1' || $requested_uri === '/privacy-policy-3') {
+        wp_redirect(home_url('/privacypolicy/'), 301);
+        exit;
+    }
+});
+?>
+<?php
+function search_tabs_bootstrap_shortcode() {
+    ob_start();
+    ?>
+
+    <!-- Tab Navigation -->
+    <ul class="nav nav-tabs mobile-tabs" role="tablist">
+        <li class="nav-item active">
+            <a class="nav-link active" href="#tab-categories" data-tab="tab-categories">
+                <span class="tab-icon">+</span>
+                <span class="tab-text">Categories</span>
+                <span class="tab-count" id="categories-count">0</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="#tab-tags" data-tab="tab-tags">
+                <span class="tab-icon">+</span>
+                <span class="tab-text">Industries</span>
+                <span class="tab-count" id="tags-count">0</span>
+            </a>
+        </li>
+    </ul>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+        <!-- Categories Tab -->
+        <div id="tab-categories" class="tab-pane active">
+            <div class="filter-buttons">
+                <?php
+                $allowed_cats = [
+                    'Cloud',
+                    'Copilot',
+                    'Data and ai',
+                    'Dynamics 365',
+                    'Generative AI',
+                    'Microsoft Power Platform',
+                    'Software Development'
+                ];
+                $categories = get_categories(['hide_empty' => false]);
+
+                foreach ($categories as $cat) {
+                    if (in_array($cat->name, $allowed_cats)) {
+                        echo '<label class="custom-checkbox"><input type="checkbox" class="category-check" value="' . esc_attr($cat->term_id) . '"><span>' . esc_html($cat->name) . '</span></label>';
+                    }
+                }
+                ?>
+            </div>
+        </div>
+
+        <!-- Tags Tab -->
+        <div id="tab-tags" class="tab-pane">
+            <div class="filter-buttons">
+                <?php
+                $allowed_tags = [
+                    'Technology', 'General Business', 'Finance', 'Retail', 'General',
+                    'Marketing', 'Customer Service', 'Sales', 'Human Resource',
+                    'Healthcare', 'Logistics', 'Manufacturing', 'Field Service', 'Education'
+                ];
+                $tags = get_tags(['hide_empty' => false]);
+
+                foreach ($tags as $tag) {
+                    if (in_array($tag->name, $allowed_tags)) {
+                        echo '<label class="custom-checkbox"><input type="checkbox" class="tag-check" value="' . esc_attr($tag->term_id) . '"><span>' . esc_html($tag->name) . '</span></label>';
+                    }
+                }
+                ?>
+            </div>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="action-buttons">
+        <button id="clear-all-btn">Clear All</button>
+        <button id="show-results-btn" data-path="<?php echo esc_url(site_url('/results/')); ?>">Show Results</button>
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+    jQuery(document).ready(function($) {
+        // Custom tab switching logic (no Bootstrap)
+        $('.nav-tabs a').click(function(e) {
+            e.preventDefault();
+            
+            // Remove active classes from all tabs and nav links
+            $('.nav-tabs .nav-item').removeClass('active');
+            $('.nav-tabs .nav-link').removeClass('active');
+            $('.tab-pane').removeClass('active');
+            
+            // Update all tab icons to "+"
+            $('.tab-icon').text('+');
+            
+            // Add active class to clicked nav item and link
+            $(this).parent().addClass('active');
+            $(this).addClass('active');
+            
+            // Change active tab icon to "-"
+            $(this).find('.tab-icon').text('-');
+            
+            // Show corresponding tab content
+            const targetTab = $(this).data('tab');
+            $('#' + targetTab).addClass('active');
+        });
+
+        // Function to update tab counts
+        function updateTabCounts() {
+            const categoryCount = $('.category-check:checked').length;
+            const tagCount = $('.tag-check:checked').length;
+            
+            // Update counts in tab titles
+            $('#categories-count').text(categoryCount);
+            $('#tags-count').text(tagCount);
+            
+            // Show/hide counts based on selection
+            if (categoryCount > 0) {
+                $('#categories-count').show();
+            } else {
+                $('#categories-count').hide();
+            }
+            
+            if (tagCount > 0) {
+                $('#tags-count').show();
+            } else {
+                $('#tags-count').hide();
+            }
+        }
+
+        // Initialize tab icons and counts
+        $('.nav-item.active .tab-icon').text('-');
+        $('.nav-item:not(.active) .tab-icon').text('+');
+        updateTabCounts();
+
+        // Highlight checked buttons and update counts
+        $(document).on('change', '.custom-checkbox input[type="checkbox"]', function() {
+            $(this).closest('.custom-checkbox').toggleClass('checked', this.checked);
+            updateTabCounts(); // Update counts when checkbox changes
+        });
+
+        // Clear All functionality
+        $("#clear-all-btn").on("click", function(e) {
+            e.preventDefault();
+            
+            // Uncheck all checkboxes
+            $('.category-check, .tag-check').prop('checked', false);
+            
+            // Remove checked class from all custom checkboxes
+            $('.custom-checkbox').removeClass('checked');
+            
+            // Update tab counts
+            updateTabCounts();
+        });
+
+        // Build and redirect to URL with search parameter
+        $("#show-results-btn").on("click", function(e) {
+            e.preventDefault();
+
+            let path = $(this).data("path");
+            let categoryVals = [];
+            let tagVals = [];
+
+            $(".category-check:checked").each(function() {
+                categoryVals.push($(this).val());
+            });
+
+            $(".tag-check:checked").each(function() {
+                tagVals.push($(this).val());
+            });
+
+            let params = new URLSearchParams();
+
+            if (categoryVals.length) {
+                params.set("categories", categoryVals.join(","));
+            }
+
+            if (tagVals.length) {
+                params.set("tags", tagVals.join(","));
+            }
+
+            // Redirect
+            window.location.href = path + "?" + params.toString();
+        });
+        function mobileTabDropdown() {
+            $('.nav-tabs.mobile-tabs .nav-item').on('click', function() {
+                $(this).parent().prepend($(this));
+                $('.nav-tabs.mobile-tabs .nav-item').toggleClass('visible-xs visible-sm');
+            });
+        }
+
+        if ($(window).width() < 992) {
+            mobileTabDropdown();
+        }
+
+        $(window).resize(function() {
+            if ($(window).width() < 992) {
+                mobileTabDropdown();
+            } else {
+                $('.nav-tabs.mobile-tabs .nav-item').off();
+            }
+        });
+    });
+    </script>
+
+    <!-- CSS -->
+ <style>
+    /* Tab Navigation Styles */
+    .nav.nav-tabs {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        border-bottom: 1px solid #ddd;
+    }
+
+    .nav-item {
+        flex: 1;
+		background-color:#f5f5f5;
+		border:1px solid #161616;
+    }
+
+    .nav-link {
+        display: flex;
+        align-items: center;
+        justify-content: start;
+        gap: 8px;
+        padding: 12px 20px;
+        text-decoration: none;
+        color: #555;
+        background: #f8f9fa;
+        border: 1px solid #ddd;
+        border-bottom: none;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        min-width: 150px;
+        font-weight: 500;
+    }
+
+    .nav-link:hover {
+        background: #e9ecef;
+        color: #333;
+    }
+
+    .nav-item.active .nav-link,
+    .nav-link.active {
+        background: #f5f5f5;
+        color: #161616;
+        margin-bottom: -1px;
+    }
+
+    /* Tab Icon Styles */
+    .tab-icon {
+        font-size: 20px;
+        font-weight: bold;
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #161616;
+        border-radius: 50%;
+        transition: all 0.2s ease;
+    }
+
+    /* Tab Text */
+    .tab-text {
+        text-align: center;
+		font-weight:700;
+    }
+
+    /* Tab Count Badge */
+    .tab-count {
+        background: #A1F992;
+        color: #000;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: bold;
+        min-width: 18px;
+        text-align: center;
+        display: none; 
+    }
+
+    .nav-item.active .tab-count {
+        background: #161616;
+        color: #fff;
+    }
+
+    /* Tab Content Styles */
+    .tab-content {
+        border-top: none;
+        padding: 20px;
+        background: #f5f5f5;
+		border-top:1px solid #161616;
+		margin-top:-1px;
+    }
+
+    .tab-pane {
+        display: none;
+    }
+
+    .tab-pane.active {
+        display: block;
+    }
+
+    /* Filter Buttons */
+    .filter-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+    }
+
+    .custom-checkbox {
+        border: 1px solid #161616;
+        background: #fff;
+        padding: 10px 15px;
+        cursor: pointer;
+        display: inline-block;
+        position: relative;
+        transition: all 0.2s ease-in-out;
+        user-select: none;
+    }
+
+    .custom-checkbox input[type="checkbox"] {
+        display: none;
+    }
+
+    .custom-checkbox.checked {
+        background: #A1F992;
+    }
+
+    .custom-checkbox span {
+        display: inline-block;
+        font-weight: 500;
+        color: #000;
+    }
+.action-buttons {
+    display: flex;
+    justify-content: flex-end;
+    align-items: end;
+    gap: 10px;
+    margin-right: 61px;
+}
+#show-results-btn {
+    margin-top: 20px;
+    padding: 8px 20px;
+    background: transparent;
+	font-weight:500;
+    color: #161616;
+    cursor: pointer;
+    font-size: 16px;
+    box-shadow: 3px 3px 0px 0px #161616;
+    border-radius: 0;
+    border: 2px solid #161616;
+}
+
+    #show-results-btn:hover {
+        background: #A1F992;
+    }
+	 #clear-all-btn{
+		 border:none;
+		 color:#161616;
+		 font-size:16px;
+		 font-weight:500;
+	 }
+
+    /* Mobile Responsive */
+    @media (max-width: 991px) {
+        .nav.nav-tabs {
+            flex-direction: column;
+        }
+        
+        .nav-item {
+            margin-right: 0;
+            margin-bottom: 2px;
+            flex: none;
+        }
+        
+        .nav-link {
+            border-bottom: 1px solid #ddd;
+            min-width: auto;
+        }
+        
+        .nav-item.active .nav-link {
+            border-bottom: 1px solid #ddd;
+            margin-bottom: 0;
+        }
+    }
+    </style>
+
+    <?php
+    return ob_get_clean();
+}
+add_shortcode('search_tabs_form_js', 'search_tabs_bootstrap_shortcode');
+
+// Search result
+
+function search_results_display_shortcode() {
+    ob_start();
+	 echo '<style>
+    .result-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 20px;
+        margin-top: 20px;
+    }
+
+    .result-card {
+        background: #fff;
+		transition:all .3s ease;
+    }
+	 .result-card:hover {
+        background: #F3FFF1;
+		filter: drop-shadow(-6px 6px 31.7px rgba(0, 0, 0, 0.21));
+    }
+
+    .card-thumbnail img {
+        width: 100%;
+        height: auto;
+        display: block;
+    }
+
+  .card-content h3 {
+    margin-top: 10px;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 30px;
+    color: #161616 !important;
+}
+.card-content
+ {
+    padding: 10px;
+}
+.card-content h3 a {
+    color: #161616 !important;
+}
+
+ .card-content .excerpt {
+    margin: 10px 0;
+    color: #849489;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 24px;
+}
+
+    .reading-time {
+        color: #5F5F5F;
+        font-size: 14px;
+    }
+
+    @media (min-width: 600px) {
+        .result-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+
+    @media (min-width: 992px) {
+        .result-grid {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+    </style>';
+
+    // Get current page number
+    $paged = get_query_var('paged') ? get_query_var('paged') : 1;
+
+    // Parse filters
+    $category_ids = isset($_GET['categories']) ? array_map('intval', explode(',', $_GET['categories'])) : [];
+    $tag_ids      = isset($_GET['tags']) ? array_map('intval', explode(',', $_GET['tags'])) : [];
+
+    if (empty($category_ids) && empty($tag_ids)) {
+        echo '<p>Please select filters to view results.</p>';
+        return ob_get_clean();
+    }
+
+    // Display selected filter names
+    $filter_names = [];
+
+    if (!empty($category_ids)) {
+        $categories = get_terms([
+            'taxonomy' => 'category',
+            'include' => $category_ids,
+            'hide_empty' => false
+        ]);
+        foreach ($categories as $cat) {
+            $filter_names[] = esc_html($cat->name);
+        }
+    }
+
+    if (!empty($tag_ids)) {
+        $tags = get_terms([
+            'taxonomy' => 'post_tag',
+            'include' => $tag_ids,
+            'hide_empty' => false
+        ]);
+        foreach ($tags as $tag) {
+            $filter_names[] = esc_html($tag->name);
+        }
+    }
+
+    echo '<h2>Showing results for: ' . implode(', ', $filter_names) . '</h2>';
+
+    // Query posts
+    $args = [
+        'post_type'      => 'post',
+        'posts_per_page' => 9,
+        'paged'          => $paged,
+        'tax_query'      => []
+    ];
+
+    if (!empty($category_ids)) {
+        $args['tax_query'][] = [
+            'taxonomy' => 'category',
+            'field'    => 'term_id',
+            'terms'    => $category_ids,
+            'operator' => 'IN',
+        ];
+    }
+
+    if (!empty($tag_ids)) {
+        $args['tax_query'][] = [
+            'taxonomy' => 'post_tag',
+            'field'    => 'term_id',
+            'terms'    => $tag_ids,
+            'operator' => 'IN',
+        ];
+    }
+
+    if (count($args['tax_query']) > 1) {
+        $args['tax_query']['relation'] = 'AND';
+    }
+
+    $query = new WP_Query($args);
+
+    if ($query->have_posts()) {
+        echo '<p>' . $query->found_posts . ' results found</p>';
+        echo '<div class="result-grid">';
+        while ($query->have_posts()) {
+            $query->the_post();
+            ?>
+            <div class="result-card">
+                <?php if (has_post_thumbnail()) : ?>
+                    <div class="card-thumbnail">
+                        <a href="<?php the_permalink(); ?>"><?php the_post_thumbnail('medium'); ?></a>
+                    </div>
+                <?php endif; ?>
+                <div class="card-content">
+                    <h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3>
+                    <div class="excerpt"><?php the_excerpt(); ?></div>
+                    <div class="reading-time"><?php echo get_reading_time(get_the_ID()); ?></div>
+                </div>
+            </div>
+            <?php
+        }
+        echo '</div>';
+
+        // Pagination
+        $big = 999999999; // need an unlikely integer
+        $query_string = [];
+
+        if (!empty($category_ids)) {
+            $query_string['categories'] = implode(',', $category_ids);
+        }
+
+        if (!empty($tag_ids)) {
+            $query_string['tags'] = implode(',', $tag_ids);
+        }
+
+        echo paginate_links([
+            'base'      => add_query_arg('paged', '%#%'),
+            'format'    => '',
+            'current'   => max(1, $paged),
+            'total'     => $query->max_num_pages,
+            'add_args'  => $query_string,
+        ]);
+    } else {
+        echo '<p>No results found for selected filters.</p>';
+    }
+
+    wp_reset_postdata();
+    return ob_get_clean();
+}
+add_shortcode('search_results_display', 'search_results_display_shortcode');
